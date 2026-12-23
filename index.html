@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Descarga → NNC</title>
+<script>
+(function(){
+  try{
+    var s = localStorage.getItem('conversor_theme');
+    if(s === 'dark' || s === 'light') document.documentElement.setAttribute('data-theme', s);
+  }catch(e){}
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.8.162/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<style>
+  /* Layout: mesmo "ticket de manifesto" do conversor de romaneio — coluna única, passos 01→03, tabela no formato da aba NNC */
+  :root{
+    --paper:#F3EFE4;
+    --ink:#22271F;
+    --olive:#4A6B3D;
+    --olive-dark:#374F2C;
+    --stamp:#B9791F;
+    --line:#C9C2A9;
+    --card:#FBF9F2;
+    --danger:#A3402F;
+    --teal:#2F6A70;
+    --row-even:#F6F4EA;
+    --rownum-bg:#EEEAD9;
+    --drag-bg:#EFF3E9;
+    --formula-bg:#ECE8DA;
+    --warn-bg:#F7EBD4;
+    --muted:#54594c;
+    --faint:#7d8072;
+    --on-accent:#FFFFFF;
+    --font-sans:'IBM Plex Sans', 'Segoe UI', Arial, sans-serif;
+    --font-mono:'IBM Plex Mono', Consolas, 'Courier New', monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --paper:#1A1D15; --ink:#EDE8D9; --olive:#5C8449; --olive-dark:#2E4423;
+      --stamp:#D9A33E; --line:#454A3B; --card:#232820; --danger:#E0745F; --teal:#6FB0B5;
+      --row-even:#232C1E; --rownum-bg:#2A2E22; --drag-bg:#28331F; --formula-bg:#20241B; --warn-bg:#3A3020;
+      --muted:#B7BBA6; --faint:#9CA089; --on-accent:#FFFFFF;
+      color-scheme:dark;
+    }
+  }
+  :root[data-theme="dark"]{
+    --paper:#1A1D15; --ink:#EDE8D9; --olive:#5C8449; --olive-dark:#2E4423;
+    --stamp:#D9A33E; --line:#454A3B; --card:#232820; --danger:#E0745F; --teal:#6FB0B5;
+    --row-even:#232C1E; --rownum-bg:#2A2E22; --drag-bg:#28331F; --formula-bg:#20241B; --warn-bg:#3A3020;
+    --muted:#B7BBA6; --faint:#9CA089; --on-accent:#FFFFFF;
+    color-scheme:dark;
+  }
+  :root[data-theme="light"]{ color-scheme:light; }
+
+  *{box-sizing:border-box;}
+  [hidden]{display:none !important;}
+  html{background:var(--paper);}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:var(--font-sans);
+    font-size:14px;
+    min-height:100vh;
+    padding-block:32px 80px;
+    padding-inline:20px;
+    transition:background .15s ease, color .15s ease;
+  }
+  .wrap{max-width:1120px;margin:0 auto;}
+
+  /* ---- Header / ticket ---- */
+  header.ticket{
+    position:relative;
+    border:1.5px solid var(--ink);
+    background:var(--card);
+    padding:22px 26px;
+    margin-bottom:28px;
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    gap:20px;
+    flex-wrap:wrap;
+  }
+  header.ticket::before{
+    content:"";
+    position:absolute;
+    left:-1.5px; right:-1.5px; bottom:-9px;
+    height:9px;
+    background-image:radial-gradient(circle at 8px 0, transparent 4.5px, var(--paper) 4.6px);
+    background-size:16px 9px;
+    background-repeat:repeat-x;
+  }
+  .ticket > div:first-child{min-width:0;flex:1 1 300px;}
+  .ticket h1{
+    font-family:var(--font-mono);
+    font-size:22px;
+    letter-spacing:0.5px;
+    margin:0 0 6px;
+    text-transform:uppercase;
+    text-wrap:balance;
+  }
+  .ticket p{margin:0;font-size:13.5px;color:var(--muted);max-width:60ch;line-height:1.5;}
+  .stamp{
+    font-family:var(--font-mono);
+    font-size:11px;
+    color:var(--stamp);
+    border:2px solid var(--stamp);
+    border-radius:50%;
+    width:88px;height:88px;
+    display:flex;align-items:center;justify-content:center;
+    text-align:center;
+    transform:rotate(-9deg);
+    letter-spacing:0.5px;
+    line-height:1.3;
+    flex-shrink:0;
+    opacity:0.85;
+  }
+
+  section{margin-bottom:28px;}
+  h2.label{
+    font-family:var(--font-mono);
+    font-size:12px;
+    letter-spacing:1.5px;
+    text-transform:uppercase;
+    color:var(--olive);
+    margin:0 0 10px;
+    display:flex;
+    align-items:center;
+    gap:10px;
+  }
+  h2.label::after{content:"";flex:1;height:1px;background:var(--line);}
+
+  /* ---- Dropzone ---- */
+  .dropzone{
+    border:2px dashed var(--line);
+    background:var(--card);
+    padding:34px 20px;
+    text-align:center;
+    cursor:pointer;
+    transition:border-color .15s ease, background .15s ease;
+  }
+  .dropzone.drag{border-color:var(--olive);background:var(--drag-bg);}
+  .dropzone:focus-visible{outline:3px solid var(--stamp);outline-offset:2px;}
+  .dropzone svg{width:34px;height:34px;stroke:var(--olive);margin-bottom:10px;}
+  .dropzone p{margin:0;font-size:14px;color:var(--muted);}
+  .dropzone .hint{font-size:12px;color:var(--faint);margin-top:4px;}
+  input[type=file]{display:none;}
+
+  .filelist{list-style:none;padding:0;margin:14px 0 0;display:flex;flex-direction:column;gap:6px;}
+  .filelist li{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    font-family:var(--font-mono);
+    font-size:12.5px;
+    padding:8px 12px;
+    background:var(--card);
+    border:1px solid var(--line);
+  }
+  .filelist li > span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .filelist li .rm{cursor:pointer;color:var(--danger);font-weight:600;padding:0 4px;background:none;border:0;font-size:13px;}
+  .filelist li .sz{color:var(--faint);margin-left:10px;}
+
+  .actions{display:flex;gap:12px;margin-top:16px;flex-wrap:wrap;}
+  button{
+    font-family:var(--font-mono);
+    font-size:13px;
+    letter-spacing:0.5px;
+    text-transform:uppercase;
+    padding:11px 22px;
+    border:1.5px solid var(--ink);
+    background:var(--ink);
+    color:var(--paper);
+    cursor:pointer;
+    transition:transform .1s ease, opacity .15s ease;
+  }
+  button:hover:not(:disabled){transform:translateY(-1px);}
+  button:disabled{opacity:0.35;cursor:not-allowed;}
+  button.secondary{background:transparent;color:var(--ink);}
+  button.go{background:var(--olive);border-color:var(--olive-dark);color:var(--on-accent);}
+  button:focus-visible{outline:3px solid var(--stamp);outline-offset:2px;}
+
+  .log{
+    font-family:var(--font-mono);
+    font-size:12px;
+    color:var(--muted);
+    white-space:pre-wrap;
+    margin-top:12px;
+    min-height:1.4em;
+  }
+  .log.err{color:var(--danger);}
+
+  /* ---- Descargas lidas ---- */
+  .descargas{display:flex;flex-direction:column;gap:8px;}
+  .desc-card{
+    background:var(--card);
+    border:1px solid var(--line);
+    padding:12px 14px;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    gap:6px 16px;
+    align-items:center;
+  }
+  .desc-card .num{font-family:var(--font-mono);font-size:15px;font-weight:600;}
+  .desc-card .num small{font-weight:400;color:var(--faint);font-size:11px;letter-spacing:1px;text-transform:uppercase;margin-right:6px;}
+  .desc-meta{
+    grid-column:1 / -1;
+    display:flex;flex-wrap:wrap;gap:4px 18px;
+    font-size:12.5px;color:var(--muted);
+  }
+  .desc-meta b{color:var(--ink);font-weight:500;font-family:var(--font-mono);font-size:12px;}
+  .chip{
+    font-family:var(--font-mono);
+    font-size:11px;
+    letter-spacing:0.4px;
+    text-transform:uppercase;
+    padding:3px 8px;
+    border:1.5px solid currentColor;
+    white-space:nowrap;
+    justify-self:end;
+  }
+  .chip.ok{color:var(--olive);}
+  .chip.div{color:var(--stamp);}
+  .chip.dup{color:var(--faint);}
+
+  /* ---- Colar na NNC ---- */
+  .paste-guide{
+    background:var(--card);
+    border:1px solid var(--ink);
+    padding:16px 18px;
+    margin-bottom:14px;
+  }
+  .paste-guide p{margin:0 0 12px;font-size:13px;color:var(--muted);line-height:1.5;max-width:75ch;}
+  .paste-guide p b{color:var(--ink);font-weight:600;}
+  .blocks{display:grid;grid-template-columns:repeat(3, minmax(0,1fr));gap:10px;}
+  .block-btn{
+    text-transform:none;
+    letter-spacing:0;
+    text-align:left;
+    padding:10px 12px;
+    background:var(--paper);
+    color:var(--ink);
+    border:1.5px solid var(--ink);
+    display:flex;flex-direction:column;gap:3px;
+    min-width:0;
+  }
+  .block-btn .rng{font-size:15px;font-weight:600;letter-spacing:0.5px;}
+  .block-btn .cols{font-family:var(--font-sans);font-size:12px;color:var(--muted);}
+  .block-btn.copied{background:var(--olive);border-color:var(--olive-dark);color:var(--on-accent);}
+  .block-btn.copied .cols{color:var(--on-accent);}
+  @media (max-width:640px){ .blocks{grid-template-columns:minmax(0,1fr);} }
+
+  /* ---- Tabela ---- */
+  .tablewrap{
+    border:1px solid var(--ink);
+    background:var(--card);
+    overflow:auto;
+    max-height:560px;
+  }
+  table{border-collapse:collapse;width:100%;min-width:960px;font-variant-numeric:tabular-nums;}
+  thead th{
+    font-family:var(--font-mono);
+    font-size:10.5px;
+    letter-spacing:0.4px;
+    text-transform:uppercase;
+    background:var(--olive);
+    color:var(--on-accent);
+    text-align:left;
+    padding:0;
+    position:sticky;top:0;
+    white-space:nowrap;
+    z-index:2;
+  }
+  th.rownum-head{width:38px;text-align:center;background:var(--olive-dark);padding:9px 10px;}
+  th.formula{background:var(--olive-dark);}
+  th.act-head{width:34px;background:var(--olive-dark);}
+  .th-inner{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 8px 8px 10px;}
+  .th-label{display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis;}
+  .col-letter{
+    display:inline-flex;align-items:center;justify-content:center;
+    min-width:17px;height:17px;padding:0 3px;
+    background:var(--paper);color:var(--ink);
+    font-weight:600;font-size:10px;letter-spacing:0;
+  }
+  .copy-col-btn{
+    flex-shrink:0;
+    display:flex;align-items:center;justify-content:center;
+    width:20px;height:20px;
+    background:rgba(255,255,255,0.12);
+    border:1px solid rgba(255,255,255,0.35);
+    border-radius:3px;
+    color:var(--on-accent);
+    cursor:pointer;
+    padding:0;
+    transition:background .12s ease, transform .1s ease;
+  }
+  .copy-col-btn svg{width:11px;height:11px;stroke:currentColor;fill:none;}
+  .copy-col-btn:hover{background:rgba(255,255,255,0.28);}
+  .copy-col-btn:active{transform:scale(0.92);}
+  .copy-col-btn.copied{background:var(--stamp);border-color:var(--stamp);}
+
+  tbody td{
+    font-size:12.5px;
+    padding:6px 10px;
+    border-bottom:1px solid var(--line);
+    border-right:1px solid var(--line);
+    white-space:nowrap;
+  }
+  tbody tr:nth-child(even) td{background:var(--row-even);}
+  td.rownum{
+    font-family:var(--font-mono);
+    text-align:center;
+    color:var(--faint);
+    background:var(--rownum-bg) !important;
+    position:sticky;left:0;
+    border-right:1.5px solid var(--line);
+    z-index:1;
+  }
+  td.num{font-family:var(--font-mono);text-align:right;}
+  td.mono{font-family:var(--font-mono);}
+  td.ref{
+    color:var(--faint);
+    font-style:italic;
+    background:var(--formula-bg) !important;
+    max-width:230px;
+    overflow:hidden;text-overflow:ellipsis;
+  }
+  td[contenteditable="true"]{cursor:text;outline:none;}
+  td[contenteditable="true"]:hover{box-shadow:inset 0 0 0 1px var(--line);}
+  td[contenteditable="true"]:focus{box-shadow:inset 0 0 0 2px var(--stamp);background:var(--card) !important;}
+  td.need{background:var(--warn-bg) !important;}
+  td.sel{padding:3px 6px;}
+  td.sel select{
+    font-family:var(--font-mono);
+    font-size:12px;
+    background:var(--card);
+    color:var(--ink);
+    border:1px solid var(--line);
+    border-left-width:4px;
+    padding:4px 6px;
+    width:100%;
+    min-width:120px;
+    cursor:pointer;
+  }
+  td.sel select:focus-visible{outline:2px solid var(--stamp);outline-offset:1px;}
+  select[data-oc="FALTA"]{border-left-color:var(--danger);}
+  select[data-oc="SOBRA"]{border-left-color:var(--olive);}
+  select[data-oc="FALTA DE PESO"]{border-left-color:var(--stamp);}
+  select[data-oc="SOBRA DE PESO"]{border-left-color:var(--teal);}
+  td.act{text-align:center;padding:0;}
+  td.act button{
+    background:none;border:0;color:var(--danger);
+    font-size:13px;padding:6px 10px;text-transform:none;letter-spacing:0;
+  }
+
+  .summary{
+    display:flex;gap:8px 22px;margin-top:14px;flex-wrap:wrap;
+    font-family:var(--font-mono);font-size:12px;color:var(--muted);
+  }
+  .summary b{color:var(--ink);font-size:15px;}
+  .summary .warn{color:var(--danger);}
+  .legend{margin-top:8px;font-size:12px;color:var(--faint);line-height:1.5;max-width:90ch;}
+
+  .empty-state{
+    border:1px dashed var(--line);
+    padding:18px;
+    font-size:13px;color:var(--muted);
+    background:var(--card);
+  }
+
+  .copy-toast{
+    position:fixed;
+    left:50%;bottom:calc(26px + env(safe-area-inset-bottom, 0px));
+    transform:translateX(-50%) translateY(8px);
+    background:var(--ink);
+    color:var(--paper);
+    font-family:var(--font-mono);
+    font-size:12px;
+    padding:9px 16px;
+    border-radius:3px;
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .15s ease, transform .15s ease;
+    z-index:50;
+    max-width:calc(100% - 32px);
+  }
+  .copy-toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+
+  footer{text-align:center;font-size:11px;color:var(--faint);margin-top:40px;font-family:var(--font-mono);}
+
+  .theme-toggle{
+    position:fixed;
+    top:calc(16px + env(safe-area-inset-top, 0px));right:16px;
+    width:38px;height:38px;
+    border-radius:50%;
+    border:1.5px solid var(--ink);
+    background:var(--card);
+    display:flex;align-items:center;justify-content:center;
+    cursor:pointer;
+    z-index:100;
+    padding:0;
+    transition:transform .15s ease, background .15s ease;
+  }
+  .theme-toggle:hover{transform:scale(1.07);}
+  .theme-toggle svg{width:18px;height:18px;stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+
+  @media (max-width:520px){
+    body{padding-block:24px 64px;padding-inline:16px;}
+    header.ticket{padding:18px;}
+    .stamp{display:none;}
+  }
+  @media (prefers-reduced-motion: reduce){
+    *{transition:none !important;}
+  }
+</style>
+
+</head>
+<body>
+<button class="theme-toggle" id="themeToggle" type="button" aria-label="Alternar modo escuro" title="Alternar modo escuro">
+  <svg id="themeIcon" viewBox="0 0 24 24"></svg>
+</button>
+<div class="wrap">
+
+  <header class="ticket">
+    <div>
+      <h1>Descarga → NNC</h1>
+      <p>Solta um ou mais PDFs da Listagem Consolidada de Recebimento (MOV257) e o leitor monta as linhas de sobra e falta no formato da aba NNC da planilha de devolução.</p>
+    </div>
+    <div class="stamp">100%<br>NO<br>NAVEGADOR</div>
+  </header>
+
+  <section>
+    <h2 class="label">01 · PDFs de descarga</h2>
+    <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Selecionar PDFs de descarga">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 19h16"/></svg>
+      <p><strong>Clique para escolher</strong> ou arraste os PDFs de descarga aqui</p>
+      <p class="hint">Aceita vários arquivos ao mesmo tempo · processado localmente, nada é enviado a servidor</p>
+    </div>
+    <input type="file" id="fileInput" accept="application/pdf" multiple>
+    <ul class="filelist" id="fileList"></ul>
+    <div class="actions">
+      <button class="go" id="btnConvert" type="button" disabled>Ler PDFs</button>
+      <button class="secondary" id="btnClear" type="button" disabled>Limpar</button>
+    </div>
+    <div class="log" id="log"></div>
+  </section>
+
+  <section id="descSection" hidden>
+    <h2 class="label">02 · Descargas lidas</h2>
+    <div class="descargas" id="descList"></div>
+  </section>
+
+  <section id="resultsSection" hidden>
+    <h2 class="label">03 · Linhas para a aba NNC</h2>
+
+    <div class="paste-guide" id="pasteGuide">
+      <p>As colunas <b>C</b> (transportadora), <b>H</b> (descrição) e <b>I</b> (faixa) são fórmulas na planilha, então ficam de fora da cópia. Na aba NNC, clique na <b>coluna A</b> da primeira linha vazia e cole o bloco A–B. Na mesma linha, cole o D–G na <b>coluna D</b> e o J–L na <b>coluna J</b>.</p>
+      <div class="blocks" id="blocks"></div>
+    </div>
+
+    <div class="empty-state" id="emptyRows" hidden>Nenhuma sobra ou falta nas descargas lidas. Não há nada para lançar na NNC.</div>
+    <div class="tablewrap" id="tableWrap">
+      <table>
+        <thead><tr id="headRow"></tr></thead>
+        <tbody id="bodyRows"></tbody>
+      </table>
+    </div>
+    <div class="summary" id="summary"></div>
+    <p class="legend" id="legend">Dá para corrigir qualquer célula clicando nela. A NF Ref (coluna F) vem sempre em branco para ser preenchida à mão na planilha; as notas de cada descarga aparecem no quadro 02 para consulta.</p>
+    <div class="actions">
+      <button class="secondary" id="btnDownload" type="button">Baixar Excel (.xlsx)</button>
+    </div>
+  </section>
+
+  <footer>leitor de descarga &middot; processamento local no navegador &middot; nenhum dado sai da sua máquina</footer>
+</div>
+<div class="copy-toast" id="copyToast" role="status" aria-live="polite"></div>
+
+<script>
+// ---------- Tema claro/escuro ----------
+(function(){
+  const ICON_SUN = '<circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.5M12 19v2.5M4.2 4.2l1.8 1.8M18 18l1.8 1.8M2.5 12H5M19 12h2.5M4.2 19.8L6 18M18 6l1.8-1.8"/>';
+  const ICON_MOON = '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>';
+  const toggle = document.getElementById('themeToggle');
+  const icon = document.getElementById('themeIcon');
+  if(!toggle || !icon) return;
+  const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function atual(){
+    const a = document.documentElement.getAttribute('data-theme');
+    if(a === 'dark' || a === 'light') return a;
+    return (mq && mq.matches) ? 'dark' : 'light';
+  }
+  function applyIcon(){ icon.innerHTML = atual() === 'dark' ? ICON_SUN : ICON_MOON; }
+  applyIcon();
+  if(mq && mq.addEventListener) mq.addEventListener('change', applyIcon);
+  new MutationObserver(applyIcon).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
+  toggle.addEventListener('click', () => {
+    const novo = atual() === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', novo);
+    try{ localStorage.setItem('conversor_theme', novo); }catch(e){}
+  });
+})();
+
+// ---------- Leitura do PDF (MOV257 · Listagem Consolidada de Recebimento) ----------
+// Funções puras: recebem as linhas de texto já montadas e devolvem descargas/linhas NNC.
+const NUM = '(-?[\\d.]*\\d,\\d+-?)';
+const RE_DESCARGA = /Descarga\s+N[úu]mero:\s*(\d+)/i;
+const RE_CLIENTE = /Cliente:\s*(.+?)\s+Tipo Movimento:\s*(.*)$/i;
+const RE_PLACA = /Placa do Ve[íi]culo:\s*(.*?)(?:\s+Entrada Doca:.*)?$/i;
+const RE_ENTRADA = /Entrada Doca:\s*(\d{2}\/\d{2}\/\d{4})/i;
+const RE_MOTORISTA = /^Motorista:\s*(.*)$/i;
+const RE_NF_TITULO = /^NF'?s do Romaneio de Descarga/i;
+const RE_NF_LINHA = /^(?:\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2})\s+(?:\d{3}\.\d{3}\.\d{3}-\d{2}\s+)?([\d.]+)\s+(\S+)\s+(\d{2}\/\d{2}\/\d{4})/;
+const RE_COMP_TITULO = /^Comparativo Romaneio x Descarga/i;
+const RE_COMP_ITEM = new RegExp('^(\\d+)\\s+(.+?)\\s+' + [NUM,NUM,NUM,NUM,NUM,NUM].join('\\s+') + '$');
+const RE_TOTAIS = /^Totais\s*-->/i;
+const RE_RODAPE = /MOV257.*?(\d{2}\/\d{2}\/\d{4})/i;
+const RE_PLACA_TOKEN = /^[A-Z]{3}-?\d[A-Z0-9]\d{2}$/i;
+
+function numBR(s){
+  if(s === undefined || s === null) return 0;
+  let t = String(s).trim();
+  let neg = false;
+  if(t.endsWith('-')){ neg = true; t = t.slice(0,-1); }
+  if(t.startsWith('-')){ neg = !neg; t = t.slice(1); }
+  const n = parseFloat(t.replace(/\./g,'').replace(',', '.'));
+  if(isNaN(n)) return 0;
+  return neg ? -n : n;
+}
+function arred(n, casas){ const f = Math.pow(10, casas); return Math.round(n * f) / f; }
+function fmtBR(n){
+  if(n === '' || n === null || n === undefined || isNaN(n)) return '';
+  return String(arred(n, 3)).replace('.', ',');
+}
+function normPlaca(p){
+  const t = String(p || '').toUpperCase().replace(/\s+/g,'');
+  if(/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(t)) return t.slice(0,3) + '-' + t.slice(3);
+  return t;
+}
+
+function novaDescarga(numero, arquivo){
+  return { numero, arquivo, cliente:'', tipo:'', placa:'', placas:[], data:'', dataRodape:'', motorista:'', nfs:[], itens:[] };
+}
+
+function parseDescargaLines(lines, arquivo){
+  const descargas = [];
+  let d = null;
+  let modo = null; // 'nf' | 'comp' | null
+
+  for(const raw of lines){
+    if(raw === '__PAGE_BREAK__') continue;
+    const linha = raw.trim();
+    if(!linha) continue;
+    let m;
+
+    if((m = linha.match(RE_DESCARGA))){
+      const numero = m[1];
+      if(!d || d.numero !== numero){
+        d = descargas.find(x => x.numero === numero) || null;
+        if(!d){ d = novaDescarga(numero, arquivo); descargas.push(d); }
+        modo = null;
+      }
+      continue;
+    }
+    if(!d) continue;
+
+    if((m = linha.match(RE_RODAPE))){ if(!d.dataRodape) d.dataRodape = m[1]; continue; }
+    if(RE_NF_TITULO.test(linha)){ modo = 'nf'; continue; }
+    if(RE_COMP_TITULO.test(linha)){ modo = 'comp'; continue; }
+
+    if(modo === 'comp'){
+      if(RE_TOTAIS.test(linha)){ modo = null; continue; }
+      if((m = linha.match(RE_COMP_ITEM))){
+        d.itens.push({
+          sku: m[1], desc: m[2].trim(),
+          cxNF: numBR(m[3]), cxDesc: numBR(m[4]), difCx: numBR(m[5]),
+          kgNF: numBR(m[6]), kgDesc: numBR(m[7]), difKg: numBR(m[8])
+        });
+      }
+      continue; // cabeçalhos repetidos e quebras de página ficam de fora
+    }
+
+    if(modo === 'nf'){
+      if((m = linha.match(RE_NF_LINHA))){
+        const nf = m[1].replace(/\./g,'');
+        if(!d.nfs.includes(nf)) d.nfs.push(nf);
+        continue;
+      }
+      if(/^CNPJ\b/i.test(linha)) continue;
+      modo = null; // terminou a lista de notas
+    }
+
+    if((m = linha.match(RE_CLIENTE))){ d.cliente = m[1].trim(); d.tipo = m[2].trim(); continue; }
+    if((m = linha.match(RE_PLACA))){
+      const toks = m[1].split(/\s+/).filter(t => RE_PLACA_TOKEN.test(t)).map(normPlaca);
+      d.placas = [...new Set(toks)];
+      d.placa = d.placas[0] || '';
+      const e = linha.match(RE_ENTRADA);
+      if(e) d.data = e[1];
+      continue;
+    }
+    if((m = linha.match(RE_MOTORISTA))){ d.motorista = m[1].trim(); continue; }
+  }
+  descargas.forEach(x => { if(!x.data) x.data = x.dataRodape || ''; });
+  return descargas;
+}
+
+// Regras da aba NNC (as mesmas usadas no histórico da planilha)
+//  Diferença Cx > 0  → SOBRA          (qtde = caixas a mais)
+//  Diferença Cx < 0  → FALTA          (qtde = caixas a menos)
+//  Cx igual, Kg < 0  → FALTA DE PESO  (qtde 0)
+//  Cx igual, Kg > 0  → SOBRA DE PESO  (qtde 0)
+function linhasNNC(d){
+  const out = [];
+  d.itens.forEach(it => {
+    const dCx = arred(it.difCx, 4), dKg = arred(it.difKg, 4);
+    if(dCx === 0 && dKg === 0) return;
+    let oc;
+    if(dCx > 0) oc = 'SOBRA';
+    else if(dCx < 0) oc = 'FALTA';
+    else if(dKg < 0) oc = 'FALTA DE PESO';
+    else oc = 'SOBRA DE PESO';
+
+    out.push({
+      descarga: d.numero,
+      v: {
+        data: d.data,
+        placa: d.placa,
+        motorista: d.motorista,
+        nc: d.numero,
+        nf: '', // NF Ref fica em branco para preencher à mão
+
+        sku: it.sku,
+        desc: it.desc,
+        peso: fmtBR(Math.abs(dKg)),
+        qtde: String(Math.abs(dCx)),
+        oc
+      }
+    });
+  });
+  return out;
+}
+
+if(typeof pdfjsLib === 'undefined' || typeof ExcelJS === 'undefined'){
+  const el = document.getElementById('log');
+  if(el){
+    el.className = 'log err';
+    el.textContent = 'Não foi possível carregar as bibliotecas (pdf.js/ExcelJS). Verifique a conexão com a internet e recarregue a página.';
+  }
+} else {
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.8.162/pdf.worker.min.js';
+
+const OCORRENCIAS = ['FALTA','SOBRA','FALTA DE PESO','SOBRA DE PESO'];
+// Colunas mostradas, na ordem da aba NNC. "ref" = fórmula na planilha (só referência, não é copiada).
+const COLS = [
+  {k:'data',      letra:'A', nome:'Data',            cls:'mono', edit:true},
+  {k:'placa',     letra:'B', nome:'Placas',          cls:'mono', edit:true},
+  {k:'motorista', letra:'D', nome:'Motorista',       cls:'',     edit:true},
+  {k:'nc',        letra:'E', nome:'Nº da NC Zilli',  cls:'mono', edit:true},
+  {k:'nf',        letra:'F', nome:'NF Ref',          cls:'mono', edit:true},
+  {k:'sku',       letra:'G', nome:'SKU',             cls:'mono', edit:true},
+  {k:'desc',      letra:'H', nome:'Descrição',       cls:'ref',  ref:true},
+  {k:'peso',      letra:'J', nome:'Peso total',      cls:'num',  edit:true},
+  {k:'qtde',      letra:'K', nome:'Qtde',            cls:'num',  edit:true},
+  {k:'oc',        letra:'L', nome:'Ocorrência',      cls:'sel'}
+];
+const BLOCOS = [
+  {id:'AB', rng:'A–B', cols:['data','placa'],               desc:'Data, placa'},
+  {id:'DG', rng:'D–G', cols:['motorista','nc','nf','sku'],  desc:'Motorista, NC, NF Ref (vazia), SKU'},
+  {id:'JL', rng:'J–L', cols:['peso','qtde','oc'],           desc:'Peso total, qtde, ocorrência'}
+];
+
+let selectedFiles = [];
+let descargas = [];
+let rows = [];
+
+const $ = id => document.getElementById(id);
+const dropzone = $('dropzone'), fileInput = $('fileInput'), fileListEl = $('fileList');
+const btnConvert = $('btnConvert'), btnClear = $('btnClear'), btnDownload = $('btnDownload');
+const logEl = $('log');
+
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ---------- Seleção de arquivos ----------
+dropzone.addEventListener('click', () => fileInput.click());
+dropzone.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); fileInput.click(); } });
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag'));
+dropzone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropzone.classList.remove('drag');
+  addFiles([...e.dataTransfer.files].filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')));
+});
+fileInput.addEventListener('change', e => { addFiles([...e.target.files]); fileInput.value = ''; });
+
+function addFiles(files){
+  files.forEach(f => {
+    if(!selectedFiles.some(s => s.name === f.name && s.size === f.size)) selectedFiles.push(f);
+  });
+  renderFileList();
+}
+function renderFileList(){
+  fileListEl.innerHTML = selectedFiles.map((f, idx) =>
+    `<li><span>${escapeHtml(f.name)}<span class="sz">${(f.size/1024).toFixed(0)} KB</span></span><button type="button" class="rm" data-idx="${idx}" title="Remover" aria-label="Remover ${escapeHtml(f.name)}">✕</button></li>`
+  ).join('');
+  const has = selectedFiles.length > 0;
+  btnConvert.disabled = !has;
+  btnClear.disabled = !has && rows.length === 0;
+}
+fileListEl.addEventListener('click', e => {
+  const b = e.target.closest('.rm');
+  if(!b) return;
+  selectedFiles.splice(parseInt(b.dataset.idx, 10), 1);
+  renderFileList();
+});
+btnClear.addEventListener('click', () => {
+  selectedFiles = []; descargas = []; rows = [];
+  renderFileList();
+  $('descSection').hidden = true;
+  $('resultsSection').hidden = true;
+  logEl.textContent = '';
+  logEl.className = 'log';
+});
+
+// ---------- Texto do PDF em linhas (mesma montagem do conversor de romaneio) ----------
+async function extractLinesFromPdf(arrayBuffer){
+  const pdf = await pdfjsLib.getDocument({data: arrayBuffer}).promise;
+  const lines = [];
+  for(let pageNum = 1; pageNum <= pdf.numPages; pageNum++){
+    const page = await pdf.getPage(pageNum);
+    const content = await page.getTextContent();
+    const items = content.items
+      .filter(it => it.str.trim().length > 0 || it.str === ' ')
+      .map(it => ({str: it.str, x: it.transform[4], y: it.transform[5], w: it.width}));
+    const linhas = [];
+    items.forEach(it => {
+      let row = linhas.find(r => Math.abs(r.y - it.y) <= 2.2);
+      if(!row){ row = {y: it.y, items: []}; linhas.push(row); }
+      row.items.push(it);
+    });
+    linhas.sort((a,b) => b.y - a.y);
+    linhas.forEach(row => {
+      row.items.sort((a,b) => a.x - b.x);
+      let line = '', lastEnd = null;
+      row.items.forEach(it => {
+        if(lastEnd !== null && it.x - lastEnd > 1.8) line += ' ';
+        line += it.str;
+        lastEnd = it.x + it.w;
+      });
+      line = line.replace(/\s+/g,' ').trim();
+      if(line) lines.push(line);
+    });
+    lines.push('__PAGE_BREAK__');
+  }
+  return lines;
+}
+
+// ---------- Fluxo de leitura ----------
+btnConvert.addEventListener('click', async () => {
+  btnConvert.disabled = true;
+  logEl.className = 'log';
+  descargas = []; rows = [];
+  const avisos = [];
+  let ok = 0;
+
+  for(const file of selectedFiles){
+    logEl.textContent = `Lendo ${file.name}…`;
+    try{
+      const lines = await extractLinesFromPdf(await file.arrayBuffer());
+      const lidas = parseDescargaLines(lines, file.name);
+      if(lidas.length === 0){
+        avisos.push(`${file.name}: não reconheci nenhuma descarga. Confira se é a Listagem Consolidada de Recebimento (MOV257).`);
+        continue;
+      }
+      lidas.forEach(d => {
+        const repetida = descargas.find(x => x.numero === d.numero);
+        if(repetida){ avisos.push(`${file.name}: descarga ${d.numero} já veio em ${repetida.arquivo}, ignorei a repetida.`); return; }
+        if(d.itens.length === 0) avisos.push(`${file.name}: descarga ${d.numero} sem o quadro "Comparativo Romaneio x Descarga".`);
+        descargas.push(d);
+        rows = rows.concat(linhasNNC(d));
+      });
+      ok++;
+    }catch(err){
+      console.error(err);
+      avisos.push(`Erro ao ler ${file.name}: ${err.message}`);
+    }
+  }
+
+  const resumo = descargas.length
+    ? `Pronto: ${descargas.length} descarga(s) em ${ok}/${selectedFiles.length} arquivo(s), ${rows.length} linha(s) para a NNC.`
+    : 'Nenhuma descarga lida.';
+  logEl.textContent = [resumo].concat(avisos).join('\n');
+  if(!descargas.length) logEl.className = 'log err';
+
+  renderDescargas();
+  renderResults();
+  btnConvert.disabled = selectedFiles.length === 0;
+  btnClear.disabled = false;
+});
+
+function renderDescargas(){
+  const sec = $('descSection');
+  sec.hidden = descargas.length === 0;
+  $('descList').innerHTML = descargas.map(d => {
+    const n = rows.filter(r => r.descarga === d.numero).length;
+    const chip = n === 0
+      ? '<span class="chip ok">Sem divergência</span>'
+      : `<span class="chip div">${n} divergência${n === 1 ? '' : 's'}</span>`;
+    const placas = d.placas.length ? d.placas.join(' / ') : '—';
+    const nfs = d.nfs.length ? d.nfs.join(', ') : '—';
+    return `<div class="desc-card">
+      <div class="num"><small>Descarga</small>${escapeHtml(d.numero)}</div>
+      ${chip}
+      <div class="desc-meta">
+        <span>Data <b>${escapeHtml(d.data || '—')}</b></span>
+        <span>Placa <b>${escapeHtml(placas)}</b></span>
+        <span>Motorista <b>${escapeHtml(d.motorista || '—')}</b></span>
+        <span>NF <b>${escapeHtml(nfs)}</b></span>
+        <span>Itens <b>${d.itens.length}</b></span>
+        <span>${escapeHtml(d.tipo || '')}${d.cliente ? ' · ' + escapeHtml(d.cliente) : ''}</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ---------- Tabela ----------
+const ICON_COPY = '<svg viewBox="0 0 24 24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="1.5"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
+const ICON_CHECK = '<svg viewBox="0 0 24 24" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+
+function renderResults(){
+  const section = $('resultsSection');
+  section.hidden = descargas.length === 0;
+  if(section.hidden) return;
+
+  $('blocks').innerHTML = BLOCOS.map(b =>
+    `<button type="button" class="block-btn" data-bloco="${b.id}">
+      <span class="rng">Copiar ${b.rng}</span>
+      <span class="cols">${escapeHtml(b.desc)}</span>
+    </button>`).join('');
+
+  $('headRow').innerHTML = '<th class="rownum-head">#</th>' + COLS.map(c => `
+    <th class="${c.ref ? 'formula' : ''}" ${c.ref ? 'title="Na planilha esta coluna é fórmula (busca no CAD.). Aparece aqui só para conferência."' : ''}>
+      <span class="th-inner">
+        <span class="th-label"><span class="col-letter">${c.letra}</span>${escapeHtml(c.nome)}${c.ref ? ' (fórmula)' : ''}</span>
+        ${c.ref ? '' : `<button type="button" class="copy-col-btn" data-col="${c.k}" title="Copiar coluna ${c.letra}" aria-label="Copiar coluna ${c.letra} ${escapeHtml(c.nome)}">${ICON_COPY}</button>`}
+      </span>
+    </th>`).join('') + '<th class="act-head" aria-label="Remover"></th>';
+
+  renderBody();
+}
+
+function renderBody(){
+  const body = $('bodyRows');
+  const vazio = rows.length === 0;
+  $('emptyRows').hidden = !vazio;
+  $('tableWrap').hidden = vazio;
+  $('pasteGuide').hidden = vazio;
+  $('legend').hidden = vazio;
+  btnDownload.hidden = vazio;
+  body.innerHTML = rows.map((r, i) => {
+    const cells = COLS.map(c => {
+      const val = r.v[c.k] ?? '';
+      if(c.k === 'oc'){
+        const opts = OCORRENCIAS.map(o => `<option value="${o}" ${o === val ? 'selected' : ''}>${o}</option>`).join('');
+        return `<td class="sel"><select data-i="${i}" data-k="oc" data-oc="${escapeHtml(val)}" aria-label="Ocorrência da linha ${i+1}">${opts}</select></td>`;
+      }
+      if(c.ref) return `<td class="ref" title="${escapeHtml(val)}">${escapeHtml(val)}</td>`;
+      return `<td class="${c.cls}" contenteditable="true" spellcheck="false" data-i="${i}" data-k="${c.k}">${escapeHtml(val)}</td>`;
+    }).join('');
+    return `<tr><td class="rownum">${i+1}</td>${cells}<td class="act"><button type="button" data-del="${i}" title="Tirar esta linha" aria-label="Tirar a linha ${i+1}">✕</button></td></tr>`;
+  }).join('');
+  updateSummary();
+}
+
+const bodyEl = $('bodyRows');
+bodyEl.addEventListener('input', e => {
+  const td = e.target.closest('td[contenteditable]');
+  if(!td) return;
+  rows[+td.dataset.i].v[td.dataset.k] = td.textContent.replace(/\s+/g,' ').trim();
+});
+bodyEl.addEventListener('keydown', e => {
+  if(e.key === 'Enter' && e.target.closest('td[contenteditable]')){ e.preventDefault(); e.target.blur(); }
+});
+bodyEl.addEventListener('change', e => {
+  const s = e.target.closest('select');
+  if(!s) return;
+  const r = rows[+s.dataset.i];
+  r.v[s.dataset.k] = s.value;
+  if(s.dataset.k === 'oc') s.dataset.oc = s.value;
+  updateSummary();
+});
+bodyEl.addEventListener('click', e => {
+  const b = e.target.closest('button[data-del]');
+  if(!b) return;
+  rows.splice(+b.dataset.del, 1);
+  renderBody();
+  renderDescargas();
+});
+
+function updateSummary(){
+  const por = {};
+  OCORRENCIAS.forEach(o => por[o] = 0);
+  rows.forEach(r => { por[r.v.oc] = (por[r.v.oc] || 0) + 1; });
+  const partes = [`<span><b>${rows.length}</b> linha(s)</span>`, `<span><b>${descargas.length}</b> descarga(s)</span>`]
+    .concat(OCORRENCIAS.filter(o => por[o]).map(o => `<span><b>${por[o]}</b> ${o.toLowerCase()}</span>`));
+  $('summary').innerHTML = partes.join('');
+  btnDownload.disabled = rows.length === 0;
+  document.querySelectorAll('.block-btn').forEach(b => b.disabled = rows.length === 0);
+}
+
+// ---------- Copiar ----------
+const copyToast = $('copyToast');
+let toastTimer = null;
+
+function valorCopia(r, k){ return String(r.v[k] ?? '').replace(/[\t\n\r]+/g,' ').trim(); }
+
+$('headRow').addEventListener('click', e => {
+  const btn = e.target.closest('.copy-col-btn');
+  if(!btn) return;
+  const col = COLS.find(c => c.k === btn.dataset.col);
+  const texto = rows.map(r => valorCopia(r, col.k)).join('\n');
+  copiarTexto(texto).then(ok => feedback(btn, ok, `Coluna ${col.letra} (${col.nome}) copiada · ${rows.length} valor(es)`, ICON_CHECK));
+});
+
+$('blocks').addEventListener('click', e => {
+  const btn = e.target.closest('.block-btn');
+  if(!btn) return;
+  const b = BLOCOS.find(x => x.id === btn.dataset.bloco);
+  const texto = rows.map(r => b.cols.map(k => valorCopia(r, k)).join('\t')).join('\n');
+  copiarTexto(texto).then(ok => {
+    if(!ok) return toast('Não consegui copiar. Selecione as células e use Ctrl+C.');
+    document.querySelectorAll('.block-btn.copied').forEach(x => x.classList.remove('copied'));
+    btn.classList.add('copied');
+    toast(`Bloco ${b.rng} copiado · cole na coluna ${b.rng.charAt(0)} da NNC`);
+  });
+});
+
+async function copiarTexto(texto){
+  try{
+    if(navigator.clipboard && window.isSecureContext){
+      await navigator.clipboard.writeText(texto);
+      return true;
+    }
+  }catch(err){ /* tenta o modo antigo */ }
+  try{
+    const ta = document.createElement('textarea');
+    ta.value = texto;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.left = '-9999px'; ta.style.top = '0';
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    return ok;
+  }catch(err){
+    console.error('Falha ao copiar:', err);
+    return false;
+  }
+}
+function feedback(btn, ok, msg, icon){
+  if(!ok){ toast('Não consegui copiar. Selecione as células e use Ctrl+C.'); return; }
+  const original = btn.innerHTML;
+  btn.innerHTML = icon;
+  btn.classList.add('copied');
+  setTimeout(() => { btn.innerHTML = original; btn.classList.remove('copied'); }, 1100);
+  toast(msg);
+}
+function toast(msg){
+  copyToast.textContent = msg;
+  copyToast.classList.add('show');
+  if(toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => copyToast.classList.remove('show'), 1900);
+}
+
+// ---------- Excel (layout A–L da aba NNC) ----------
+const downloadsCap = (window.claude && typeof window.claude.use === 'function')
+  ? window.claude.use('downloads').catch(() => null)
+  : Promise.resolve(null);
+
+async function salvarArquivo(nome, blob){
+  const dl = await downloadsCap;
+  if(dl){
+    try{ await dl.save({filename: nome, data: blob}); return; }
+    catch(err){
+      if(err && err.code === 'declined') return;
+      if(err && err.code && !['unavailable','not_granted','capability_disabled','capability_removed'].includes(err.code)) throw new Error(err.message || err.code);
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = nome;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+function paraData(s){
+  const m = String(s || '').match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  return m ? new Date(Date.UTC(+m[3], +m[2]-1, +m[1])) : (s || '');
+}
+function paraInt(s){ const t = String(s || '').trim(); return /^\d+$/.test(t) ? parseInt(t, 10) : t; }
+function paraNum(s){ const t = String(s || '').trim(); if(!t) return ''; const n = numBR(t.includes(',') ? t : t.replace('.', ',')); return isNaN(n) ? t : n; }
+
+btnDownload.addEventListener('click', async () => {
+  btnDownload.disabled = true;
+  const original = btnDownload.textContent;
+  btnDownload.textContent = 'Gerando…';
+  try{
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('NNC');
+    const head = ['DATA','PLACAS','TRANSPORTADORA','MOTORISTA','Nº DA NC Zilli','NF Ref','SKU','DESCRIÇÃO','FAIXA','PESO TOTAL','QTDE','OCORRENCIA'];
+    ws.columns = head.map(h => ({header: h, width: Math.max(h.length + 3, 12)}));
+    ws.getColumn(8).width = 36;
+    ws.getRow(1).eachCell(cell => {
+      cell.font = {bold: true, color: {argb: 'FFFFFFFF'}};
+      cell.fill = {type: 'pattern', pattern: 'solid', fgColor: {argb: 'FF4A6B3D'}};
+      cell.alignment = {horizontal: 'center'};
+    });
+    rows.forEach((r, idx) => {
+      const v = r.v;
+      const linha = ws.addRow([
+        paraData(v.data), v.placa, '', v.motorista, paraInt(v.nc), paraInt(v.nf), paraInt(v.sku),
+        v.desc, '', paraNum(v.peso), paraNum(v.qtde), v.oc
+      ]);
+      linha.getCell(1).numFmt = 'dd/mm/yyyy';
+      linha.getCell(10).numFmt = '0.000';
+      const fill = idx % 2 === 0 ? 'FFD9E4D0' : 'FFFFFFFF';
+      for(let c = 1; c <= 12; c++) linha.getCell(c).fill = {type: 'pattern', pattern: 'solid', fgColor: {argb: fill}};
+    });
+    ws.views = [{state: 'frozen', ySplit: 1}];
+    const buffer = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    await salvarArquivo(`nnc_descarga_${new Date().toISOString().slice(0,10)}.xlsx`, blob);
+  }catch(err){
+    console.error(err);
+    logEl.className = 'log err';
+    logEl.textContent = `Erro ao gerar o Excel: ${err.message}`;
+  }finally{
+    btnDownload.disabled = rows.length === 0;
+    btnDownload.textContent = original;
+  }
+});
+
+} // fim do else (bibliotecas carregadas)
+</script>
+</body>
+</html>
